@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Communication Analytics Dashboard</title>
+<meta name="claude:search" content="A communication analytics dashboard showing message volume, response times, meeting load and channel mix for a team. Viewers switch the time range and channel filter to update the charts. It uses cards, line and bar charts and a donut chart with sample data. Similar to a team collaboration or workplace analytics report.">
+<style>
+:root{--bg:#f6f7fb;--card:#fff;--text:#1c2130;--muted:#667085;--line:#e4e7ee;--c1:#4f6bed;--c2:#12b5a2;--c3:#f59e0b;--c4:#e5484d;--good:#12805c;--bad:#c2312f;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);color-scheme:light}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0f1320;--card:#181d2e;--text:#eceff7;--muted:#9aa3b8;--line:#2a3047;--c1:#7b92ff;--c2:#3fd2c0;--c3:#fbbf3c;--c4:#ff7b80;--good:#4cd9a0;--bad:#ff8a8d;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#0f1320;--card:#181d2e;--text:#eceff7;--muted:#9aa3b8;--line:#2a3047;--c1:#7b92ff;--c2:#3fd2c0;--c3:#fbbf3c;--c4:#ff7b80;--good:#4cd9a0;--bad:#ff8a8d;color-scheme:dark}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;line-height:1.4}
+.wrap{max-width:1100px;margin:0 auto;padding:16px}
+header{display:flex;flex-wrap:wrap;gap:12px;justify-content:space-between;align-items:center;margin-bottom:8px}
+h1{font-size:1.4rem;margin:0}
+.note{background:var(--card);border:1px solid var(--line);border-left:4px solid var(--c3);border-radius:8px;padding:8px 12px;font-size:.85rem;color:var(--muted);margin:8px 0 16px}
+.filters{display:flex;gap:8px;flex-wrap:wrap}
+select{background:var(--card);color:var(--text);border:1px solid var(--line);border-radius:8px;padding:8px 10px;font-size:.9rem}
+.grid{display:grid;gap:12px}
+.kpis{grid-template-columns:repeat(auto-fit,minmax(150px,1fr));margin-bottom:12px}
+.row{grid-template-columns:repeat(auto-fit,minmax(300px,1fr));margin-bottom:12px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px;min-width:0}
+.card h2{font-size:.95rem;margin:0 0 10px}
+.kpi .l{color:var(--muted);font-size:.8rem}
+.kpi .v{font-size:1.6rem;font-weight:700;margin:2px 0}
+.kpi .d{font-size:.8rem}
+.up{color:var(--good)}.down{color:var(--bad)}
+svg{width:100%;height:auto;display:block}
+.legend{display:flex;flex-wrap:wrap;gap:10px;font-size:.8rem;color:var(--muted);margin-top:8px}
+.legend i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:4px}
+.scroll{overflow-x:auto}
+table{width:100%;border-collapse:collapse;font-size:.88rem}
+th,td{text-align:left;padding:8px;border-bottom:1px solid var(--line);white-space:nowrap}
+th{color:var(--muted);font-weight:600}
+.bar{height:6px;border-radius:3px;background:var(--line);min-width:80px}
+.bar b{display:block;height:100%;border-radius:3px;background:var(--c2)}
+footer{color:var(--muted);font-size:.8rem;margin-top:8px}
+</style>
+</head>
+<body>
+<div class="wrap">
+<header>
+<h1>Communication Analytics Dashboard</h1>
+<div class="filters">
+<select id="range" aria-label="Time range"><option value="4">Last 4 weeks</option><option value="8" selected>Last 8 weeks</option><option value="12">Last 12 weeks</option></select>
+<select id="team" aria-label="Team"><option value="All">All teams</option><option>Engineering</option><option>Sales</option><option>Support</option><option>Marketing</option></select>
+</div>
+</header>
+<div class="note">Sample data: all figures are simulated for demonstration and are not live platform data.</div>
+
+<div class="grid kpis" id="kpis"></div>
+
+<div class="grid row">
+<div class="card"><h2>Message volume by channel (weekly)</h2><div id="line"></div><div class="legend" id="lineLegend"></div></div>
+<div class="card"><h2>Channel mix</h2><div id="donut"></div><div class="legend" id="donutLegend"></div></div>
+</div>
+
+<div class="grid row">
+<div class="card"><h2>Average response time by team (minutes)</h2><div id="bars"></div></div>
+<div class="card"><h2>Team engagement</h2><div class="scroll"><table id="tbl"></table></div></div>
+</div>
+<footer id="foot"></footer>
+</div>
+
+<script>
+var teams=["Engineering","Sales","Support","Marketing"];
+var channels=[{n:"Email",c:"var(--c1)",b:520},{n:"Chat",c:"var(--c2)",b:880},{n:"Calls",c:"var(--c3)",b:210},{n:"Meetings",c:"var(--c4)",b:150}];
+var tf={Engineering:1.2,Sales:0.9,Support:1.4,Marketing:0.7};
+var resp={Engineering:42,Sales:26,Support:11,Marketing:58};
+var eng={Engineering:82,Sales:74,Support:91,Marketing:68};
+function rnd(s){var x=Math.sin(s)*10000;return x-Math.floor(x)}
+function weekly(ch,w,team){var f=team==="All"?3.8:tf[team];return Math.round(ch.b*f*(0.85+rnd(w*7+ch.b)*0.3+w*0.012))}
+function esc(s){return String(s).replace(/[&<>]/g,function(c){return{"&":"&amp;","<":"&lt;",">":"&gt;"}[c]})}
+function render(){
+var n=+document.getElementById("range").value,team=document.getElementById("team").value;
+var series=channels.map(function(ch){var a=[];for(var w=1;w<=n;w++)a.push(weekly(ch,w,team));return a});
+var totals=series.map(function(a){return a.reduce(function(x,y){return x+y},0)});
+var all=totals.reduce(function(x,y){return x+y},0);
+var half=Math.floor(n/2);
+function sum(a,s,e){return a.slice(s,e).reduce(function(x,y){return x+y},0)}
+var tot=[];for(var i=0;i<n;i++)tot.push(series.reduce(function(s,a){return s+a[i]},0));
+var chg=((sum(tot,n-half,n)-sum(tot,0,half))/sum(tot,0,half)*100);
+var rt=team==="All"?Math.round((42+26+11+58)/4):resp[team];
+var en=team==="All"?79:eng[team];
+var mh=Math.round(totals[3]/n*0.35);
+var k=[["Total messages",all.toLocaleString(),chg.toFixed(1)+"% vs earlier weeks",chg>=0],["Avg response time",rt+" min",team==="All"?"Across all teams":team,true],["Engagement rate",en+"%","Active participants",true],["Meeting hours / week",mh,"Scheduled and ad hoc",mh<60]];
+document.getElementById("kpis").innerHTML=k.map(function(x){return '<div class="card kpi"><div class="l">'+x[0]+'</div><div class="v">'+x[1]+'</div><div class="d '+(x[3]?"up":"down")+'">'+x[2]+'</div></div>'}).join("");
+
+// line chart
+var W=520,H=240,P=36,max=Math.max.apply(null,[].concat.apply([],series))*1.1;
+var s='<svg viewBox="0 0 '+W+' '+H+'" role="img" aria-label="Weekly message volume by channel">';
+for(var g=0;g<=4;g++){var y=H-P-(H-P*1.4)*g/4;s+='<line x1="'+P+'" x2="'+(W-8)+'" y1="'+y+'" y2="'+y+'" stroke="var(--line)"/><text x="'+(P-4)+'" y="'+(y+4)+'" text-anchor="end" font-size="10" fill="var(--muted)">'+Math.round(max*g/4)+'</text>'}
+series.forEach(function(a,ci){var pts=a.map(function(v,i){return(P+(W-P-8)*(n>1?i/(n-1):0)).toFixed(1)+","+(H-P-(H-P*1.4)*v/max).toFixed(1)}).join(" ");s+='<polyline fill="none" stroke="'+channels[ci].c+'" stroke-width="2.5" stroke-linejoin="round" points="'+pts+'"/>'});
+for(var i=0;i<n;i++){if(n<=8||i%2===0)s+='<text x="'+(P+(W-P-8)*(n>1?i/(n-1):0))+'" y="'+(H-14)+'" text-anchor="middle" font-size="10" fill="var(--muted)">W'+(i+1)+'</text>'}
+document.getElementById("line").innerHTML=s+'</svg>';
+document.getElementById("lineLegend").innerHTML=channels.map(function(c){return '<span><i style="background:'+c.c+'"></i>'+c.n+'</span>'}).join("");
+
+// donut
+var R=70,C=2*Math.PI*R,off=0,d='<svg viewBox="0 0 220 190" role="img" aria-label="Channel share"><g transform="translate(110,95) rotate(-90)">';
+totals.forEach(function(t,i){var len=C*t/all;d+='<circle r="'+R+'" fill="none" stroke="'+channels[i].c+'" stroke-width="26" stroke-dasharray="'+len+' '+(C-len)+'" stroke-dashoffset="'+(-off)+'"/>';off+=len});
+d+='</g><text x="110" y="92" text-anchor="middle" font-size="20" font-weight="700" fill="var(--text)">'+all.toLocaleString()+'</text><text x="110" y="110" text-anchor="middle" font-size="11" fill="var(--muted)">messages</text></svg>';
+document.getElementById("donut").innerHTML=d;
+document.getElementById("donutLegend").innerHTML=channels.map(function(c,i){return '<span><i style="background:'+c.c+'"></i>'+c.n+' '+Math.round(totals[i]/all*100)+'%</span>'}).join("");
+
+// bars
+var shown=team==="All"?teams:[team],bm=60,b='<svg viewBox="0 0 520 '+(shown.length*44+10)+'" role="img" aria-label="Response time by team">';
+shown.forEach(function(t,i){var y=i*44+6,w=(resp[t]/bm)*330;b+='<text x="0" y="'+(y+18)+'" font-size="12" fill="var(--text)">'+esc(t)+'</text><rect x="100" y="'+y+'" width="'+w+'" height="24" rx="4" fill="var(--c1)"/><text x="'+(108+w)+'" y="'+(y+17)+'" font-size="12" fill="var(--muted)">'+resp[t]+' min</text>'});
+document.getElementById("bars").innerHTML=b+'</svg>';
+
+// table
+var rows=shown.map(function(t){var f=tf[t],msgs=Math.round(all*(team==="All"?f/(1.2+0.9+1.4+0.7):1));return '<tr><td>'+esc(t)+'</td><td>'+msgs.toLocaleString()+'</td><td>'+resp[t]+' min</td><td><div class="bar"><b style="width:'+eng[t]+'%"></b></div></td><td>'+eng[t]+'%</td></tr>'}).join("");
+document.getElementById("tbl").innerHTML='<tr><th>Team</th><th>Messages</th><th>Response</th><th>Engagement</th><th></th></tr>'+rows;
+document.getElementById("foot").textContent="Showing "+n+" weeks for "+(team==="All"?"all teams":team)+". Sample data only.";
+}
+document.getElementById("range").onchange=render;
+document.getElementById("team").onchange=render;
+render();
+</script>
+</body>
+</html>
